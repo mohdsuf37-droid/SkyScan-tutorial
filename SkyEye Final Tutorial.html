@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkyScan: Aerial Object Detection — Interactive Tutorial</title>
+  <meta name="description" content="A CS 663 Project 1 tutorial on aerial object detection: datasets, metrics, architecture (YOLO vs transformers), performance, challenges, VLMs, quiz, and annotated bibliography." />
+  <style>
+    :root{
+      --bg:#0b0b11; --ink:#eaf2ff; --muted:#9db3d6;
+      --panel:#10131f; --panel-2:#0e1220;
+      --blue:#1f8fff; --blue-2:#5b7cff; --red:#e50914;
+      --ok:#2dd36f; --warn:#ffb020; --err:#ff5b5b;
+      --radius:18px; --shadow:0 22px 60px rgba(0,0,0,.45);
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0; color:var(--ink);
+      background:
+        radial-gradient(1200px 800px at -10% -10%, rgba(31,143,255,.12), transparent 60%),
+        radial-gradient(1400px 900px at 110% 20%, rgba(91,124,255,.10), transparent 55%),
+        var(--bg);
+      font:16px/1.65 ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial;
+    }
+    a{color:var(--blue); text-decoration:none}
+    a:hover{opacity:.9}
+
+    /* Header */
+    header{
+      position:sticky; top:0; z-index:50;
+      backdrop-filter:saturate(160%) blur(10px);
+      background:linear-gradient(to right, rgba(8,10,18,.92), rgba(16,19,31,.78));
+      border-bottom:1px solid rgba(255,255,255,.06)
+    }
+    .wrap{max-width:1200px; margin:0 auto; padding:16px 20px}
+    .nav{display:flex; gap:14px; flex-wrap:wrap; align-items:center}
+    .brand{font-weight:800; letter-spacing:.3px}
+    .nav a{padding:10px 12px; border-radius:10px; color:var(--ink)}
+    .nav a:hover{background:rgba(255,255,255,.06)}
+    .nav a.active{background:rgba(31,143,255,.16); border:1px solid rgba(31,143,255,.28)}
+    .nav .cta{margin-left:auto; background:linear-gradient(135deg, var(--blue), var(--blue-2)); color:#021226; font-weight:800}
+
+    /* Single-page app */
+    main{perspective:1400px}
+    section.full{
+      display:none; opacity:0; transform:scale(.985) rotateY(12deg);
+      transition:opacity 300ms ease, transform 600ms cubic-bezier(.19,1,.22,1);
+      padding:28px 20px;
+    }
+    section.full.show{display:block; opacity:1; transform:scale(1) rotateY(0)}
+    .panel{
+      width:min(1100px, 100%);
+      margin:0 auto;
+      background:linear-gradient( to bottom right, rgba(255,255,255,.03), rgba(255,255,255,.01));
+      border:1px solid rgba(255,255,255,.06); border-radius:var(--radius); box-shadow:var(--shadow);
+      padding:24px;
+    }
+    .panel.flip{animation:spin360 650ms cubic-bezier(.19,1,.22,1)}
+    @keyframes spin360{from{transform:rotateY(0)}50%{transform:rotateY(180deg)}to{transform:rotateY(360deg)}}
+
+    /* Hero */
+    .hero h1{font-size:clamp(28px,4.6vw,56px); line-height:1.1; margin:6px 0 10px}
+    .lead{color:var(--muted); font-size:18px}
+    .rows{display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:14px; margin-top:14px}
+    .card{background:linear-gradient(180deg, rgba(31,143,255,.12), rgba(255,255,255,.03)); border:1px solid rgba(255,255,255,.08); padding:14px; border-radius:14px; transition: transform .25s ease, box-shadow .25s ease; cursor:pointer}
+    .card:hover{transform:translateY(-6px); box-shadow:0 18px 40px rgba(31,143,255,.18)}
+    .card h3{margin:8px 0 6px}
+
+    /* Figures / images */
+    figure{margin:16px 0; background:rgba(255,255,255,.02); border:1px dashed rgba(255,255,255,.08); border-radius:12px; padding:12px}
+    figure img{
+      display:block; width:100%; height:auto;
+      border-radius:12px; border:1px solid rgba(255,255,255,.06);
+    }
+    figcaption{color:var(--muted); font-size:13px; margin-top:8px}
+    .media-grid{display:grid; grid-template-columns:1fr; gap:14px; align-items:start}
+    @media (min-width: 900px){ .media-grid{grid-template-columns:1fr 1fr} }
+
+    /* Inline SVG figures */
+    .svg-figure svg{
+      width:100%; height:auto; display:block;
+      border-radius:12px; border:1px solid rgba(255,255,255,.06);
+      background:rgba(255,255,255,.02);
+    }
+
+    h2{margin:0 0 10px; font-size:clamp(22px,2.6vw,32px)}
+    h3{margin:16px 0 8px; font-size:clamp(18px,2vw,22px)}
+    .muted{color:var(--muted)}
+    .small{font-size:13px}
+
+    /* Quiz */
+    .quiz{display:grid; gap:16px}
+    .q{background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:14px}
+    .actions{
+      position:sticky; bottom:-1px; z-index:2;
+      padding:10px 0 6px;
+      background:linear-gradient(to top, rgba(8,10,18,.96), rgba(8,10,18,0));
+      backdrop-filter:saturate(140%) blur(6px);
+      border-top:1px solid rgba(255,255,255,.06);
+      border-bottom-left-radius:12px; border-bottom-right-radius:12px;
+    }
+    .quiz button{border:0; padding:12px 16px; border-radius:12px; font-weight:800; cursor:pointer; background:linear-gradient(135deg, var(--blue), var(--blue-2)); color:#061326; margin-right:10px}
+
+    /* Footer */
+    footer{padding:26px 20px; color:var(--muted); border-top:1px solid rgba(255,255,255,.06)}
+
+    audio{width:100%; margin-top:10px}
+    code, pre{background:#0a1224; color:#cfe1ff; border:1px solid rgba(255,255,255,.08); border-radius:10px}
+    pre{padding:16px; overflow:auto}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand" id="top">SkyScan</div>
+      <a href="#intro" class="active">Introduction</a>
+      <a href="#datasets">Datasets &amp; Evaluation Metrics</a>
+      <a href="#architecture">Architecture &amp; Key Ideas</a>
+      <a href="#performance">Performance &amp; Scalability</a>
+      <a href="#challenges">Challenges &amp; Limitations</a>
+      <a href="#future">Vision–Language Models &amp; Future Directions</a>
+      <a href="#interactive" class="cta">Interactive Quiz</a>
+      <a href="#bibliography">Annotated Bibliography</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- INTRO -->
+    <section id="intro" class="full hero show">
+      <div class="panel">
+        <h1>SkyScan: Transformer-Powered Aerial Object Detection </h1>
+        <p class="lead">
+          SkyScan is a fast aerial-object detector for drones and satellites. It aims to keep the speed of a YOLO-style detector while improving how well we pick up tiny, crowded, and rotated targets by adding lightweight transformer-based heads. In practice, we handle large aerial photos by splitting them into overlapping tiles, running detection on each tile, and then merging the results back together with non-maximum suppression so duplicates are removed.
+        </p>
+        <p>
+          The detector is designed for practical use: simple to train, easy to evaluate, and realistic about hardware limits. We will use standard datasets—DOTA (oriented boxes and polygon IoU), VisDrone (crowded street scenes with COCO <em>mAP@[0.50:0.95]</em>), and xView (satellite with many small classes)—and always report the dataset, metric, input size, and hardware so accuracy (AP) and speed (FPS) are fairly compared. SkyScan should shine in busy scenes like parking lots, intersections, or harbors; tough cases like low light or heavy blur can be helped with tiling, modest super-resolution, or a simple tracker.
+        </p>
+
+        <div class="rows" role="navigation" aria-label="Quick section links">
+          <a class="card" href="#datasets"><h3>Datasets & Metrics</h3><p class="muted">DOTA, VisDrone, xView — and AP/mAP in plain English.</p></a>
+          <a class="card" href="#architecture"><h3>Architecture</h3><p class="muted">YOLO vs DETR/Deformable DETR vs a hybrid idea.</p></a>
+          <a class="card" href="#performance"><h3>Performance</h3><p class="muted">Accuracy vs speed — compare fairly.</p></a>
+          <a class="card" href="#future"><h3>VLMs</h3><p class="muted">Grounding DINO / OWL-ViT / GLIP — open-vocabulary.</p></a>
+        </div>
+
+        <!-- Put your image as /images/1st page.jpg -->
+        <figure>
+          <img src="images\1st page.jpg" alt="Aerial parking lot — sample imagery for the planned project (not results)">
+          <figcaption>
+            Example aerial scene we’ll <em>work with</em> (illustration, not results). Credit your photo source.
+            <br><span class="small">Image source: <a href="https://www.freepik.com/premium-photo/top-down-aerial-view-many-cars-parking-lot-supermarket_11118689.htm" target="_blank" rel="noopener">Freepik — Top-down aerial parking lot</a></span>
+          </figcaption>
+        </figure>
+
+        <audio controls preload="none" src="audio\intro audio.mp3"></audio>
+      </div>
+    </section>
+
+    <!-- DATASETS -->
+    <section id="datasets" class="full">
+      <div class="panel">
+        <h2>Datasets & Evaluation Metrics</h2>
+        <div class="media-grid">
+          <div>
+            <h3>DOTA (oriented boxes)</h3>
+            <p>DOTA uses <em>oriented</em> bounding boxes for ships, planes, and bridges. Images are huge, so typical pipelines tile → infer → merge. The official evaluation measures <em>polygon IoU</em>.</p>
+            <h3>VisDrone (drone imagery)</h3>
+            <p>VisDrone is crowded with tiny objects (pedestrians, cars, bikes). Main score: COCO-style <span class="muted">mAP@[0.50:0.95]</span> which rewards precise localization.</p>
+            <h3>xView (satellite)</h3>
+            <p>xView covers satellite scenes with many classes. Challenge reports PASCAL-style mAP. Objects can be extremely small; tiling or super-resolution helps.</p>
+            <ul><li><strong>Key metrics:</strong> IoU measures overlap; AP50 is forgiving; AP@[.50:.95] is stricter; mAP is the class mean. Always state which one.</li></ul>
+          </div>
+          <figure>
+            <img src="images\dataset vertical.jpg" alt="Samples: DOTA (oriented), VisDrone (crowded), xView (satellite)">
+            <figcaption>
+              Benchmarks we’ll reference (illustration/placeholder — not model output).
+              <br><span class="small">Image sources:
+                <a href="https://engineering.csuohio.edu/cs/data-science-and-artificial-intelligence-research" target="_blank" rel="noopener">DOTA</a> ·
+                <a href="https://saiwa.ai/blog/ai-in-drones/" target="_blank" rel="noopener">VisDrone</a> ·
+                <a href="https://www.catalyzex.com/paper/reduced-focal-loss-1st-place-solution-to" target="_blank" rel="noopener">xView</a>
+              </span>
+            </figcaption>
+          </figure>
+        </div>
+        <audio controls preload="none" src="audio\datasets and metric audio.mp3"></audio>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE -->
+    <section id="architecture" class="full">
+      <div class="panel">
+        <h2>Architecture & Key Ideas</h2>
+        <p> we keep a YOLO-style <em>backbone</em> for speed and an FPN-type <em>neck</em> to fuse multi-scale features. On top, a small <em>transformer head</em> (2–3 lightweight layers with deformable/pointed attention) gives each location a little context from nearby regions. This boosts recall on <em>tiny, crowded, or rotated</em> objects without making the model heavy.</p>
+
+        <ul>
+          <li><strong>Backbone</strong>: compact CNN (YOLO-sized) for real-time features</li>
+          <li><strong>Neck</strong>: FPN/PAFPN to combine 3–4 scales</li>
+          <li><strong>Head</strong>: transformer → YOLO-style conv heads (class, objectness, box)</li>
+          <li><strong>Boxes</strong>: axis-aligned by default; optional rotated <code>(cx, cy, w, h, θ)</code> for DOTA/xView</li>
+          <li><strong>Inference on big images</strong>: overlapping tiles → merge detections → (oriented) NMS</li>
+        </ul>
+
+        <p><em>Why this design?</em> YOLO gives the speed budget for drones; a tiny transformer head adds just enough context to separate packed objects and recover small ones. Tiling makes huge aerial frames practical without a huge GPU.</p>
+
+        <!-- Inline SVG: Architecture -->
+        <figure class="svg-figure" aria-label="Planned architecture diagram">
+          <svg viewBox="0 0 1100 360" role="img">
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                <path d="M0,0 L10,5 L0,10 Z" fill="#1f8fff"></path>
+              </marker>
+              <style>
+                .t{fill:#eaf2ff; font:600 18px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+                .s{fill:#9db3d6; font:400 16px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+                .box{fill:#10131f; stroke:#2c3446; stroke-width:1.5; rx:14}
+                .a{stroke:#1f8fff; stroke-width:3; fill:none; marker-end:url(#arrow)}
+              </style>
+            </defs>
+
+            <rect class="box" x="40"  y="90" width="230" height="110"></rect>
+            <rect class="box" x="330" y="90" width="230" height="110"></rect>
+            <rect class="box" x="620" y="90" width="260" height="110"></rect>
+            <rect class="box" x="920" y="90" width="140" height="110"></rect>
+
+            <text class="t" x="155" y="140" text-anchor="middle">Backbone (CNN)</text>
+            <text class="t" x="445" y="140" text-anchor="middle">Neck (FPN)</text>
+            <text class="t" x="750" y="130" text-anchor="middle">Transformer</text>
+            <text class="t" x="750" y="155" text-anchor="middle">Heads</text>
+            <text class="t" x="990" y="140" text-anchor="middle">Predictions</text>
+
+            <line class="a" x1="270" y1="145" x2="330" y2="145"></line>
+            <line class="a" x1="560" y1="145" x2="620" y2="145"></line>
+            <line class="a" x1="880" y1="145" x2="920" y2="145"></line>
+
+            <text class="s" x="40" y="250">• Fast CNN backbone + FPN gives multi-scale features.</text>
+            <text class="s" x="40" y="275">• Transformer heads add global context—better in crowded scenes.</text>
+            <text class="s" x="40" y="300">• Goal: keep YOLO speed and improve small-object recall. (Concept)</text>
+          </svg>
+          <figcaption>Concept diagram for the approach we plan to explore.</figcaption>
+        </figure>
+
+        <audio controls preload="none" src="audio\architechture part audio.mp3"></audio>
+      </div>
+    </section>
+
+    <!-- PERFORMANCE -->
+    <section id="performance" class="full">
+      <div class="panel">
+        <h2>Performance & Scalability (Accuracy vs Speed)</h2>
+        <p><strong>How we test (simple):</strong> same dataset, same image size/tiles, and same hardware for all models. We report
+        <strong>AP</strong> (accuracy) and <strong>FPS/latency</strong> (speed).</p>
+        <ul>
+          <li><strong>YOLO:</strong> fastest baseline.</li>
+          <li><strong>SkyScan:</strong> almost as fast, usually better on tiny/crowded or rotated objects.</li>
+          <li><strong>Deformable DETR:</strong> more context, usually slower.</li>
+        </ul>
+        <p><strong>Trade-offs:</strong> bigger input → more AP but less FPS; smaller/INT8 models → more FPS but a little less AP.</p>
+
+        <!-- Inline SVG: Performance chart -->
+        <figure class="svg-figure" aria-label="Performance placeholder chart">
+          <svg viewBox="0 0 1100 380" role="img">
+            <style>
+              .axis{stroke:#2c3446; stroke-width:1.6; fill:none}
+              .bar{fill:none; stroke:#1f8fff; stroke-width:16; stroke-linecap:round}
+              .t{fill:#eaf2ff; font:600 16px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+              .s{fill:#9db3d6; font:400 14px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+            </style>
+            <rect x="90" y="60" width="900" height="240" class="axis"></rect>
+            <line class="bar" x1="260" y1="300" x2="260" y2="180"></line>
+            <line class="bar" x1="540" y1="300" x2="540" y2="160"></line>
+            <line class="bar" x1="820" y1="300" x2="820" y2="170"></line>
+            <text class="t" x="260" y="322" text-anchor="middle">Baseline (YOLO)</text>
+            <text class="t" x="540" y="322" text-anchor="middle">Planned (SkyScan)</text>
+            <text class="t" x="820" y="322" text-anchor="middle">Alt (Deformable DETR)</text>
+            <text class="s" x="240" y="170">60 AP (TBD)</text>
+            <text class="s" x="520" y="150">66 AP (TBD)</text>
+            <text class="s" x="800" y="160">63 AP (TBD)</text>
+            <text class="s" x="90" y="352">We’ll report: dataset, metric (e.g., COCO AP@[0.50:0.95]), input size, hardware. (Placeholder chart.)</text>
+          </svg>
+          <figcaption>Placeholder visualization — numbers will be added after experiments.</figcaption>
+        </figure>
+
+        <audio controls preload="none" src="audio\performace audio.mp3"></audio>
+      </div>
+    </section>
+
+    <!-- CHALLENGES -->
+    <section id="challenges" class="full">
+      <div class="panel">
+        <h2>Challenges & Limitations</h2>
+        <ul>
+          <li><strong>Data & labels</strong>: Oriented boxes are harder to annotate; datasets can be imbalanced; domain shift (rural vs urban) hurts generalization.</li>
+          <li><strong>Tiny & crowded</strong>: Objects may be just a few pixels; occlusion/blur common. Use tiling, smart crops, or super-resolution.</li>
+          <li><strong>Real-time on edge</strong>: Limited compute/power on drones. Prefer light backbones, quantization, careful input sizes.</li>
+        </ul>
+
+        <div class="media-grid">
+          <!-- Inline SVG: Challenges -->
+          <figure class="svg-figure" aria-label="Challenges illustration">
+            <svg viewBox="0 0 1100 420" role="img">
+              <style>
+                .panel{fill:#10131f; stroke:#2c3446; stroke-width:1.5; rx:14}
+                .t{fill:#eaf2ff; font:600 16px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+                .s{fill:#9db3d6; font:400 14px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+                .cyan{stroke:#1f8fff; fill:none}
+              </style>
+
+              <rect class="panel" x="30"  y="60" width="330" height="280"></rect>
+              <rect class="panel" x="385" y="60" width="330" height="280"></rect>
+              <rect class="panel" x="740" y="60" width="330" height="280"></rect>
+
+              <text class="t" x="45"  y="88">Tiny Objects</text>
+              <text class="t" x="400" y="88">Occlusion</text>
+              <text class="t" x="755" y="88">Low-Light / Night</text>
+
+              <g transform="translate(45,100)">
+                <g class="cyan" stroke-width="1.5">
+                  <rect x="10" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="50" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="90" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="130" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="170" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="210" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="250" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="290" y="10" width="8" height="8" class="cyan"/>
+                  <rect x="30" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="70" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="110" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="150" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="190" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="230" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="270" y="40" width="8" height="8" class="cyan"/>
+                  <rect x="15" y="70" width="8" height="8" class="cyan"/>
+                  <rect x="55" y="70" width="8" height="8" class="cyan"/>
+                  <rect x="95" y="70" width="8" height="8" class="cyan"/>
+                  <rect x="135" y="70" width="8" height="8" class="cyan"/>
+                  <rect x="175" y="70" width="8" height="8" class="cyan"/>
+                  <rect x="215" y="70" width="8" height="8" class="cyan"/>
+                  <rect x="255" y="70" width="8" height="8" class="cyan"/>
+                </g>
+                <text class="s" x="0" y="200">Tiny targets are hard to localize.</text>
+              </g>
+
+              <g transform="translate(405,100)">
+                <rect x="40" y="30" width="180" height="110" class="cyan" stroke-width="3"/>
+                <rect x="80" y="60" width="180" height="110" class="cyan" stroke="#ff5b5b" stroke-width="3"/>
+                <rect x="120" y="90" width="180" height="110" class="cyan" stroke-width="3"/>
+                <text class="s" x="0" y="220">Objects hide each other → misses/duplicates.</text>
+              </g>
+
+              <g transform="translate(760,100)">
+                <circle cx="50" cy="60" r="26" fill="#ffb020"></circle>
+                <circle cx="60" cy="50" r="26" fill="#10131f"></circle>
+                <g fill="#eaf2ff" opacity="0.7">
+                  <circle cx="120" cy="30" r="1.5"/><circle cx="180" cy="40" r="1.2"/>
+                  <circle cx="220" cy="25" r="1.4"/><circle cx="260" cy="50" r="1.3"/>
+                  <circle cx="200" cy="70" r="1.2"/><circle cx="150" cy="85" r="1.1"/>
+                </g>
+                <rect x="210" y="100" width="90" height="60" stroke="#7c8aa7" fill="none"/>
+                <rect x="110" y="130" width="90" height="60" stroke="#7c8aa7" fill="none"/>
+                <text class="s" x="0" y="220">Low light/blur reduces confidence.</text>
+              </g>
+            </svg>
+            <figcaption>Where models struggle: tiny targets, occlusion, low-light.</figcaption>
+          </figure>
+
+          <!-- Inline SVG: Pipeline -->
+          <figure class="svg-figure" aria-label="Pipeline (Tile → Infer → Merge → NMS)">
+            <svg viewBox="0 0 1100 420" role="img">
+              <defs>
+                <marker id="arrow2" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                  <path d="M0,0 L10,5 L0,10 Z" fill="#1f8fff"></path>
+                </marker>
+                <style>
+                  .box{fill:#10131f; stroke:#2c3446; stroke-width:1.5; rx:14}
+                  .t{fill:#eaf2ff; font:600 16px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+                  .s{fill:#9db3d6; font:400 14px ui-sans-serif, system-ui, Segoe UI, Roboto, Arial}
+                  .a{stroke:#1f8fff; stroke-width:3; fill:none; marker-end:url(#arrow2)}
+                  .grid{stroke:#3b4660; stroke-width:1}
+                </style>
+              </defs>
+
+              <rect x="40" y="90" width="300" height="220" class="box"></rect>
+              <g class="grid">
+                <line x1="115" y1="90" x2="115" y2="310"></line>
+                <line x1="190" y1="90" x2="190" y2="310"></line>
+                <line x1="265" y1="90" x2="265" y2="310"></line>
+                <line x1="40"  y1="163" x2="340" y2="163"></line>
+                <line x1="40"  y1="236" x2="340" y2="236"></line>
+              </g>
+              <text class="s" x="40" y="330">Large aerial image (concept)</text>
+
+              <rect x="400" y="110" width="220" height="180" class="box"></rect>
+              <text class="t" x="410" y="140">Tiles (with overlap)</text>
+
+              <rect x="660" y="110" width="180" height="60" class="box"></rect>
+              <rect x="660" y="190" width="180" height="60" class="box"></rect>
+              <rect x="660" y="270" width="180" height="60" class="box"></rect>
+              <text class="t" x="675" y="147">Infer</text>
+              <text class="t" x="675" y="227">Merge tiles</text>
+              <text class="t" x="675" y="307">NMS</text>
+
+              <line class="a" x1="340" y1="200" x2="400" y2="200"></line>
+              <line class="a" x1="620"  y1="200" x2="660" y2="140"></line>
+              <line class="a" x1="620"  y1="200" x2="660" y2="220"></line>
+              <line class="a" x1="620"  y1="200" x2="660" y2="300"></line>
+
+              <text class="s" x="40" y="360">Concept only — illustrates the workflow we plan to use.</text>
+            </svg>
+            <figcaption>Planned pipeline: Tile → Infer → Merge → NMS.</figcaption>
+          </figure>
+        </div>
+
+        <audio controls preload="none" src="audio\challenges.mp3"></audio>
+      </div>
+    </section>
+
+    <!-- FUTURE / VLMs -->
+    <section id="future" class="full">
+      <div class="panel">
+        <h2>Vision–Language Models (VLMs) & What’s Next</h2>
+        <p><strong>Open-Vocabulary Detection (OVD)</strong> can find classes never seen in training using text prompts (e.g., “lifeboat”, “solar panel”). Models like <strong>Grounding DINO</strong>, <strong>OWL-ViT</strong>, and <strong>GLIP</strong> bring text–image alignment. For aerial scenes, research adapts these ideas to tiny, oriented objects. Promising for rare targets and new regions.</p>
+        <ul>
+          <li>Consider sensor fusion (RGB + thermal/LiDAR) for night/fog.</li>
+          <li>Distill big VLMs into lighter detectors for drones; cache text embeddings on device.</li>
+        </ul>
+        <audio controls preload="none" src="audio\Future use.mp3"></audio>
+      </div>
+    </section>
+
+    <!-- QUIZ -->
+    <section id="interactive" class="full">
+      <div class="panel">
+        <h2>Quick Quiz</h2>
+        <p class="muted">Three questions to check understanding. Click Grade to see your score instantly.</p>
+        <form id="quiz" class="quiz" onsubmit="event.preventDefault(); gradeQuiz();">
+          <div class="q">
+            <p><strong>Q1.</strong> Which dataset uses <em>oriented</em> bounding boxes by default?</p>
+            <label><input type="radio" name="q1" value="A"> VisDrone</label><br>
+            <label><input type="radio" name="q1" value="B"> DOTA</label><br>
+            <label><input type="radio" name="q1" value="C"> xView</label>
+          </div>
+          <div class="q">
+            <p><strong>Q2.</strong> VisDrone’s main AP is…</p>
+            <label><input type="radio" name="q2" value="A"> AP@0.5 (VOC)</label><br>
+            <label><input type="radio" name="q2" value="B"> COCO AP@[0.50:0.95]</label><br>
+            <label><input type="radio" name="q2" value="C"> F1 only</label>
+          </div>
+          <div class="q">
+            <p><strong>Q3.</strong> Which model enables text-prompted, open-vocabulary detection?</p>
+            <label><input type="radio" name="q3" value="A"> Grounding DINO</label><br>
+            <label><input type="radio" name="q3" value="B"> Faster R-CNN</label><br>
+            <label><input type="radio" name="q3" value="C"> SSD</label>
+          </div>
+          <div class="actions">
+            <button type="submit">Grade</button>
+            <span id="score" class="small" aria-live="polite"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- BIBLIOGRAPHY -->
+    <section id="bibliography" class="full">
+      <div class="panel">
+        <h2>Annotated Bibliography (in simple words)</h2>
+        <p class="small muted">References are listed in a practical order (datasets → classical/YOLO → transformers → tiling/NMS → VLM/OVD). Each entry has a short synopsis and a reliability note.</p>
+        <ol>
+          <li><strong>Xia, G.</strong>, et&nbsp;al. (2018). <em>DOTA: A Large-scale Dataset for Object Detection in Aerial Images.</em> CVPR.
+            <br>Link: <a href="https://arxiv.org/pdf/1711.10398.pdf" target="_blank" rel="noopener">PDF</a>  · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Standard aerial benchmark with oriented boxes; very large images (tiling needed).<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Lam, D.</strong>, et&nbsp;al. (2018). <em>xView: Objects in Context in Overhead Imagery.</em>
+            <br>Link: <a href="https://arxiv.org/pdf/1802.07856.pdf" target="_blank" rel="noopener">PDF</a>  · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Satellite dataset with many classes and tiny objects; PASCAL-style mAP often used.<br><em>Reliability:</em> Widely used public dataset (High).</li>
+
+          <li><strong>Bochkovskiy, A.</strong>, Wang, C.-Y., Liao, H.-Y.M. (2020). <em>YOLOv4: Optimal Speed and Accuracy of Object Detection.</em>
+            <br>Link: <a href="https://arxiv.org/pdf/2004.10934.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Strong one-stage baseline; tricks like Mosaic/CIoU helpful for small objects.<br><em>Reliability:</em> Popular arXiv paper; heavily reproduced (High).</li>
+
+          <li><strong>Wang, C.-Y.</strong>, et&nbsp;al. (2022). <em>YOLOv7: Trainable bag-of-freebies sets new state-of-the-art.</em>
+            <br>Link: <a href="https://arxiv.org/pdf/2207.02696.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Efficient detector variants; useful real-time baselines for drones.<br><em>Reliability:</em> Widely cited community paper (High).</li>
+
+          <li><strong>Carion, N.</strong>, et&nbsp;al. (2020). <em>End-to-End Object Detection with Transformers (DETR).</em> ECCV.
+            <br>Link: <a href="https://arxiv.org/pdf/2005.12872.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Set prediction with transformers; simple pipeline, more context, slower to train.<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Zhu, X.</strong>, et&nbsp;al. (2021). <em>Deformable DETR: Deformable Transformers for End-to-End Object Detection.</em> ICLR.
+            <br>Link: <a href="https://arxiv.org/pdf/2010.04159.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Sparse multi-scale attention; trains faster; better for small objects than vanilla DETR.<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Yang, X.</strong>, et&nbsp;al. (2021). <em>R<sup>3</sup>Det: Refined Single-Stage Detector with Feature Refinement for Rotated Object Detection.</em>
+            <br>Link: <a href="https://arxiv.org/pdf/1908.05612.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Rotated bounding-box detection tailored for aerial imagery (e.g., DOTA).<br><em>Reliability:</em> Well-cited arXiv work (High).</li>
+
+          <li><strong>Han, J.</strong>, et&nbsp;al. (2020). <em>S<sup>2</sup>A-Net: Scale-aware Attention Networks for Rotated Object Detection.</em> CVPR.
+            <br>Link: <a href="https://arxiv.org/pdf/2008.09397.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Improves oriented detection with scale-aware attention heads.<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Xie, X.</strong>, et&nbsp;al. (2021). <em>Oriented R-CNN for Object Detection.</em> ICCV.
+            <br>Link: <a href="https://arxiv.org/pdf/2108.05699.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Two-stage oriented detector; strong baseline on DOTA-style tasks.<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Solovyev, R.</strong>, et&nbsp;al. (2019). <em>Weighted Boxes Fusion for Object Detection Ensembles.</em>
+            <br>Link: <a href="https://arxiv.org/pdf/1910.13302.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Averages boxes by confidence instead of suppressing; useful when merging tile outputs.<br><em>Reliability:</em> Widely adopted arXiv paper (High).</li>
+
+          <li><strong>Li, J.</strong>, et&nbsp;al. (2022). <em>GLIP: Grounded Language-Image Pre-training for Object Detection.</em> CVPR.
+            <br>Link: <a href="https://arxiv.org/pdf/2112.03857.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Vision-language pretraining that enables open-vocabulary detection via prompts.<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Minderer, M.</strong>, et&nbsp;al. (2022). <em>Simple Open-Vocabulary Object Detection with Vision Transformers (OWL-ViT).</em> ECCV.
+            <br>Link: <a href="https://arxiv.org/pdf/2205.06230.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Text-promptable detector using ViTs; baseline for OVD.<br><em>Reliability:</em> Top-tier conference (High).</li>
+
+          <li><strong>Liu, S.</strong>, et&nbsp;al. (2024). <em>Grounding DINO: Marrying DINO with Grounded Pre-Training for Open-Set Detection.</em> ECCV.
+            <br>Link: <a href="https://arxiv.org/pdf/2303.05499.pdf" target="_blank" rel="noopener">PDF</a> · <a href="#top">↩ back</a>
+            <br><em>Synopsis:</em> Strong open-vocabulary detector; widely used for prompt-based spotting.<br><em>Reliability:</em> Top-tier conference (High).</li>
+        </ol>
+
+        <audio controls preload="none" src="audio\Bibliography audio.mp3"></audio>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>© <span id="year"></span> Mohammed Sufiyan · Project 1 Tutorial · Dark Blue theme.</p>
+  </footer>
+
+  <script>
+    // Update year
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // SPA-style page switching (no anchor scroll)
+    const sections = Array.from(document.querySelectorAll('section.full'));
+    const sectionMap = Object.fromEntries(sections.map(s=>['#'+s.id, s]));
+    const navLinks  = Array.from(document.querySelectorAll('header .nav a[href^="#"]'));
+
+    function setActive(hash){
+      navLinks.forEach(a=>a.classList.toggle('active', a.getAttribute('href')===hash));
+    }
+
+    function showPage(hash, animate=true){
+      if(!sectionMap[hash]) hash = '#intro';
+      sections.forEach(s=>s.classList.remove('show'));
+      const target = sectionMap[hash];
+      target.classList.add('show');
+      if(animate){
+        const p = target.querySelector('.panel');
+        if(p){ p.classList.remove('flip'); void p.offsetWidth; p.classList.add('flip'); }
+      }
+      history.replaceState(null, '', hash);
+      window.scrollTo({top:0, behavior:'instant'});
+      setActive(hash);
+    }
+
+    // Intercept nav & card clicks
+    document.querySelectorAll('a[href^="#"]').forEach(a=>{
+      a.addEventListener('click', e=>{
+        const hash = a.getAttribute('href');
+        if(sectionMap[hash]){ e.preventDefault(); showPage(hash, true); }
+      });
+    });
+
+    // Initialize
+    showPage(location.hash || '#intro', false);
+
+    // Quiz
+    const ANSWER_KEY = { q1:'B', q2:'B', q3:'A' };
+    window.gradeQuiz = function(){
+      let correct = 0, total = 0;
+      for(const [q, ans] of Object.entries(ANSWER_KEY)){
+        total++;
+        const chosen = document.querySelector(`input[name="${q}"]:checked`);
+        if(chosen && chosen.value === ans) correct++;
+      }
+      const el = document.getElementById('score');
+      el.textContent = `Score: ${correct} / ${total}  (${Math.round((correct/total)*100)}%)`;
+      el.style.color = correct===total ? 'var(--ok)' : 'var(--ink)';
+    }
+  </script>
+</body>
+</html>
